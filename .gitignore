@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Virtual environments
+venv/
+.venv/
+env/
+.env/
+
+# PyTorch / CUDA / FlashInfer JIT cache
+~/.cache/torch/
+~/.cache/flashinfer/
+~/.cache/vllm/
+~/nvfuser_cu*_cache/
+
+# Local data / models
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+.huggingface/
+models/
+
+# Benchmark outputs
+/tmp/bench_*.json
+bench_results/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Docker (don't commit images)
+docker-compose.override.yml

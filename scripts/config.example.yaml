@@ -1,0 +1,45 @@
+# ============================================================================
+# Grace Blackwell vLLM + FlashInfer inference configuration
+# ============================================================================
+# Paths can be in-container (e.g. /models/gemma) or host absolute paths.
+# Use /xxx paths inside Docker; use real host paths when running bare metal.
+# ============================================================================
+
+# ---- Model ----
+model: /models/gemma-3-4b-it          # default model path
+models_dir: /models                    # model directory (benchmark scanning)
+
+# ---- Attention / KV cache ----
+backend: FLASHINFER                    # FLASHINFER | TRITON_ATTN | FLASH_ATTN
+kv_cache_dtype: ""                     # "" = fp16 | fp8_e4m3 | fp8_e5m2 | nvfp4
+max_model_len: 4096
+
+# ---- Server ----
+serve:
+  host: "0.0.0.0"
+  port: 8000
+  gpu_memory_utilization: 0.90
+  max_num_seqs: 256
+  tensor_parallel_size: 1
+
+# ---- Benchmark ----
+benchmark:
+  runs_per_scene: 3
+  timeout_per_scene: 600
+  gpu_mem_min: 0.45                    # per-scene minimum GPU mem util
+  gpu_mem_max: 0.80                    # per-scene maximum GPU mem util
+  scenes: [all]                        # all | prefill | decode | quant
+  backends_compare: [TRITON_ATTN, FLASHINFER]
+
+# ---- Environment (usually leave alone) ----
+env:
+  CUDA_HOME: /usr/local/cuda-13.0
+  VLLM_HAS_FLASHINFER_CUBIN: "1"
+  FLASHINFER_DISABLE_VERSION_CHECK: "1"
+  VLLM_USE_FLASHINFER_SAMPLER: "1"
+  VLLM_WORKER_MULTIPROC_METHOD: spawn
+
+# ---- Patch control ----
+patch:
+  flashinfer_mm_prefix: true           # auto-patch FlashInferBackend.supports_mm_prefix
+  auto_on_start: true                  # auto-patch when start.sh launches
