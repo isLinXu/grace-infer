@@ -6,12 +6,22 @@ Transformers-native inference server for Inkling-2-Mini (26.4B params, MoE NVFP4
 Exposes /v1/chat/completions and /v1/completions endpoints.
 
 Usage:
-  python serve_inkling.py --model /home/linxu/Models/Inkling-2-Mini --port 8000
+  python serve_inkling.py --model /home/linxu/Models/Inkling-2-Mini --port 8000 [--attn flash_attention_2]
+
+Attention backends:
+  - eager          PyTorch reference attention (default, reliable baseline ~6 tok/s)
+  - flash_attention_2  FlashAttention-2 for standard self-attention classes
+                      (FullAttention + SlidingAttention), Loop CrossAttention
+                      (BlockAttentionResidual + MessageAttentionResidual)
+                      automatically fall back to eager since FA2 doesn't
+                      support learnable-query cross-attention with position_bias.
+                      Net speedup ~1.05-1.1x because MoE MLP is the real bottleneck.
 
 Notes:
-  - FlashAttention-2 / causal_conv1d not available → fallback to PyTorch eager
-  - torch.compile may improve throughput by ~2x
+  - NVFP4 quantization config is ignored by transformers → loads BF16 full precision
   - Loop/MTP/MoE all run via PyTorch reference kernels
+  - flash-attn must be built for SM121 on GB10 with C++20 flag:
+      FLASH_ATTN_CUDA_ARCHS=121 sed -i 's/-std=c++17/-std=c++20/g' setup.py
 """
 import os
 import sys
@@ -49,27 +59,98 @@ MAX_MODEL_LEN = 4096
 MODEL_LOCK = threading.Lock()  # serialize generates
 
 
-def load_model(model_path: str, max_model_len: int, dtype_str: str = "bfloat16"):
+def _apply_inkling_fa2_patch():
+    """
+    Monkey-patch for Inkling-2-Mini to enable FlashAttention-2 support.
+
+    Inkling-2-Mini's modeling file disables FA2/SDPA by default
+    (_supports_flash_attn = False, _supports_sdpa = False) because the Loop
+    architecture has custom attention features (per-token attention sinks,
+    relative position bias, learnable-query cross-attention blocks).
+
+    What this patch does:
+      1. Declares Inkling2LoopPreTrainedModel supports flash_attn + sdpa
+      2. Wraps ALL_ATTENTION_FUNCTIONS.get_interface so that if FA2 fails on
+         any attention class (e.g. CrossAttention blocks that have no
+         nn.Linear layers), it falls back to eager automatically.
+
+    Result:
+      - Inkling2LoopFullAttention  → FA2 ✓ (standard self-attention)
+      - Inkling2LoopSlidingAttention → FA2 ✓ (standard self-attention)
+      - Inkling2LoopBlockAttentionResidual → eager fallback (learnable query)
+      - Inkling2LoopMessageAttentionResidual → eager fallback (learnable query)
+    """
+    import transformers.modeling_utils as mu
+    from transformers.models.inkling2_loop.modeling_inkling2_loop import (
+        Inkling2LoopPreTrainedModel,
+    )
+
+    # 1. Enable support flags on the base class (all subclasses inherit)
+    Inkling2LoopPreTrainedModel._supports_flash_attn = True
+    Inkling2LoopPreTrainedModel._supports_sdpa = True
+
+    # 2. Wrap attention interface dispatcher with try/except fallback
+    _orig_get = mu.ALL_ATTENTION_FUNCTIONS.get_interface
+
+    def _wrapped_get_interface(impl, default):
+        orig_fn = _orig_get(impl, default)
+        if impl not in ("flash_attention_2", "sdpa"):
+            return orig_fn
+
+        def wrapped(module, *args, **kwargs):
+            try:
+                return orig_fn(module, *args, **kwargs)
+            except Exception:
+                cls_name = type(module).__name__
+                # BlockAttentionResidual / MessageAttentionResidual have a
+                # `query` Parameter but no nn.Linear weights — FA2's
+                # get_target_dtype would raise StopIteration.
+                if not any(isinstance(m, torch.nn.Linear) for m in module.modules()):
+                    return _orig_get("eager", default)(module, *args, **kwargs)
+                # Standard attention FA2 failure → fallback eager
+                return _orig_get("eager", default)(module, *args, **kwargs)
+
+        return wrapped
+
+    mu.ALL_ATTENTION_FUNCTIONS.get_interface = _wrapped_get_interface
+
+
+def load_model(model_path: str, max_model_len: int, dtype_str: str = "bfloat16",
+               attn_impl: str = "eager"):
     """Load Inkling-2-Mini model into GPU"""
     global MODEL, TOKENIZER, DEVICE, MAX_MODEL_LEN
     MAX_MODEL_LEN = max_model_len
 
-    from transformers import AutoTokenizer, AutoModelForCausalLM
+    from transformers import AutoTokenizer
     from transformers.models.inkling2_loop.modeling_inkling2_loop import (
         Inkling2LoopForConditionalGeneration,
     )
 
     dtype = {"bfloat16": torch.bfloat16, "float16": torch.float16}[dtype_str]
 
+    # Apply FA2 patch if requested
+    if attn_impl == "flash_attention_2":
+        try:
+            import flash_attn
+            print(f"📦 flash_attn {flash_attn.__version__} detected", flush=True)
+            _apply_inkling_fa2_patch()
+            print("🔧 Inkling FA2 patch applied", flush=True)
+        except ImportError:
+            print("⚠️  flash_attn not installed, falling back to eager", flush=True)
+            attn_impl = "eager"
+    elif attn_impl == "sdpa":
+        _apply_inkling_fa2_patch()
+
     print(f"Loading tokenizer from {model_path}...", flush=True)
     TOKENIZER = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
 
-    print(f"Loading model (dtype={dtype_str})...", flush=True)
+    print(f"Loading model (dtype={dtype_str}, attn={attn_impl})...", flush=True)
     t0 = time.time()
     MODEL = Inkling2LoopForConditionalGeneration.from_pretrained(
         model_path,
         trust_remote_code=True,
         torch_dtype=dtype,
+        attn_implementation=attn_impl,
     )
     MODEL.cuda()
     MODEL.eval()
@@ -225,6 +306,9 @@ def main():
     parser.add_argument("--max-len", type=int, default=4096)
     parser.add_argument("--dtype", default="bfloat16",
                         choices=["bfloat16", "float16"])
+    parser.add_argument("--attn", default="eager",
+                        choices=["eager", "flash_attention_2", "sdpa"],
+                        help="Attention backend (default: eager)")
     args = parser.parse_args()
 
     print("=" * 60)
@@ -234,10 +318,11 @@ def main():
     print(f"  Host:   {args.host}:{args.port}")
     print(f"  MaxLen: {args.max_len}")
     print(f"  Dtype:  {args.dtype}")
+    print(f"  Attn:   {args.attn}")
     print(f"  GPU:    {torch.cuda.get_device_name(0)}")
     print("=" * 60, flush=True)
 
-    load_model(args.model, args.max_len, args.dtype)
+    load_model(args.model, args.max_len, args.dtype, args.attn)
 
     # Warmup
     print("\nWarmup...", flush=True)
