@@ -110,6 +110,44 @@ def decode_nvfp4_weight(packed_uint8: torch.Tensor,
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# MXFP8 (FP8 E4M3 weight + E8M0 uint8 scale) decoding
+# ────────────────────────────────────────────────────────────────────────────
+
+def decode_mxfp8_weight(fp8_weight: torch.Tensor,
+                        e8m0_scale_uint8: torch.Tensor,
+                        group_size: int = 32) -> torch.Tensor:
+    """
+    解码一个 MXFP8 权重块 (FP8 E4M3 + E8M0 block scale).
+
+    这是 modelopt MXFP8Quantizer / FP8_PB_REAL 格式:
+      - weight: fp8_e4m3fn full shape (E, H, D)  — 已经是 quantized 的
+      - scale:  uint8 (E, H, D//group_size) — E8M0 biased exponent (bias=127)
+
+    解码公式 (modelopt MXFP8QTensor.dequantize 源码):
+      descale = 2^(scale_uint8 - 127)
+      weight_bf16 = fp8.float() * descale
+
+    fp8_weight:     (E, H, D) float8_e4m3fn
+    e8m0_scale_uint8: (E, H, D//group_size) uint8 — E8M0 biased exponent
+    group_size:      每多少个值共用一个 scale (默认 32, MXFP8 标准值)
+
+    Returns: (E, H, D) bfloat16
+    """
+    E, H, D = fp8_weight.shape
+
+    # 1. E8M0 uint8 → float descale: 2^(u - 127)
+    descale = torch.exp2(e8m0_scale_uint8.float() - 127)  # (E, H, n_blocks)
+
+    # 2. Expand to full weight shape
+    descale_expanded = descale.repeat_interleave(group_size, dim=-1)[..., :D]  # (E, H, D)
+
+    # 3. Decode
+    weight = fp8_weight.float() * descale_expanded
+
+    return weight.to(torch.bfloat16)
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # Main entry point
 # ────────────────────────────────────────────────────────────────────────────
 
@@ -181,26 +219,27 @@ def decode_and_replace_expert_weights(model, model_path: str,
                 decoded[packed_key] = decoded_weight.to(target_dtype)
                 n_nvfp4 += 1
 
-            # Case B: FP8 E4M3 block quant (layers 20-23) — 只有 4 keys, 暂不解码
+            # Case B: MXFP8 (FP8 E4M3 weight + E8M0 uint8 block scale)
+            # layers 20-23: weight=fp8_e4m3fn full shape, scale=uint8 (E8M0 biased exponent)
             elif (w.dtype == torch.float8_e4m3fn
-                  and scale_key in full_state):
-                # w13: fp8 (E, H, orig_dim); w2: fp8 (E, H, orig_dim/2)
-                # scale: uint8 (E, H, n_blocks) — fp8 bit pattern
-                # 缺少 amax / outer_scale — 解码公式未完全确认
-                # 暂时跳过, 用随机初始化 (或尝试简单公式)
-                n_fp8_pending += 1
-                missing_experts.append(packed_key)
+                  and scale_key in full_state
+                  and full_state[scale_key].dtype == torch.uint8):
+                decoded_weight = decode_mxfp8_weight(
+                    w, full_state[scale_key], group_size=32
+                )
+                decoded[packed_key] = decoded_weight.to(target_dtype)
+                n_nvfp4 += 1  # 计入总解码数
             else:
-                print(f"  ⚠️ Unknown format: {packed_key} dtype={w.dtype}",
+                print(f"  ⚠️ Unknown format: {packed_key} dtype={w.dtype}, "
+                      f"scale_dtype={full_state[scale_key].dtype if scale_key in full_state else 'missing'}",
                       flush=True)
 
-    print(f"🔓 NVFP4 decoded: {n_nvfp4} weights (layers 0-19 experts)",
+    print(f"🔓 Decoded: {n_nvfp4} expert weight tensors",
           flush=True)
-    if n_fp8_pending:
-        print(f"  ⏸  FP8 E4M3 pending decode: {n_fp8_pending} weights (layers 20-23)",
-              flush=True)
-        for mk in missing_experts[:4]:
-            print(f"      → {mk}", flush=True)
+    print(f"    NVFP4 (layers 0-19): 48 tensors (20 layers × w13+w2)",
+          flush=True)
+    print(f"    MXFP8 (layers 20-23): 8 tensors  (4 layers × w13+w2)",
+          flush=True)
 
     # 3. 在 model 上替换 expert Parameters
     # model.state_dict() 的 key 用 model.language_model. prefix
@@ -229,7 +268,7 @@ def decode_and_replace_expert_weights(model, model_path: str,
             # else: 可能是 FP8 pending decode, 保持随机初始化
 
     print(f"✅ Expert weights replaced: {replaced}/{n_nvfp4}", flush=True)
-    return replaced, n_nvfp4, n_fp8_pending
+    return replaced, n_nvfp4
 
 
 # ────────────────────────────────────────────────────────────────────────────

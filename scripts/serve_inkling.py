@@ -148,20 +148,31 @@ def load_model(model_path: str, max_model_len: int, dtype_str: str = "bfloat16",
     t0 = time.time()
     # transformers 5.24.0 不认识 modelopt quant_method, 会自动 skip quantization
     # 加载所有 BF16/FP32 权重 (attention, gates, norms, convs, ...)
-    # NVFP4 packed uint8 expert weights 被跳过 (dtype 不匹配 + key 名不同)
-    # 但 non-expert 权重足够好, 模型能正常生成有意义文本
+    # NVFP4 packed uint8 + MXFP8 fp8 expert weights 被跳过 (dtype 不匹配 + key 名不同)
     MODEL = Inkling2LoopForConditionalGeneration.from_pretrained(
         model_path,
         trust_remote_code=True,
         torch_dtype=dtype,
         attn_implementation=attn_impl,
     )
+    print(f"✅ from_pretrained: {time.time()-t0:.1f}s", flush=True)
+
+    # NVFP4 + MXFP8 expert weight decode & replace
+    # modelopt quant_algo="NVFP4" 用了两种 expert 格式:
+    #   Layers 0-19: NVFP4 (uint8 packed + fp8 scale + fp32 amax/outer)
+    #   Layers 20-23: MXFP8 (fp8_e4m3fn + uint8 E8M0 block scale)
+    print("\n🔓 Decoding NVFP4 + MXFP8 expert weights...", flush=True)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from nvfp4_loader import decode_and_replace_expert_weights
+    replaced, n_total = decode_and_replace_expert_weights(MODEL, model_path)
+    print(f"✅ Expert weights replaced: {replaced}/{n_total}", flush=True)
+
     MODEL.cuda()
     MODEL.eval()
 
     load_time = time.time() - t0
     total = sum(p.numel() for p in MODEL.parameters())
-    print(f"✅ Loaded in {load_time:.1f}s | {total:,} params | dtype={dtype}",
+    print(f"✅ Full load in {load_time:.1f}s | {total:,} params | dtype={dtype}",
           flush=True)
 
 
