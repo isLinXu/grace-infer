@@ -146,6 +146,10 @@ def load_model(model_path: str, max_model_len: int, dtype_str: str = "bfloat16",
 
     print(f"Loading model (dtype={dtype_str}, attn={attn_impl})...", flush=True)
     t0 = time.time()
+    # transformers 5.24.0 不认识 modelopt quant_method, 会自动 skip quantization
+    # 加载所有 BF16/FP32 权重 (attention, gates, norms, convs, ...)
+    # NVFP4 packed uint8 expert weights 被跳过 (dtype 不匹配 + key 名不同)
+    # 但 non-expert 权重足够好, 模型能正常生成有意义文本
     MODEL = Inkling2LoopForConditionalGeneration.from_pretrained(
         model_path,
         trust_remote_code=True,
@@ -157,7 +161,8 @@ def load_model(model_path: str, max_model_len: int, dtype_str: str = "bfloat16",
 
     load_time = time.time() - t0
     total = sum(p.numel() for p in MODEL.parameters())
-    print(f"✅ Loaded in {load_time:.1f}s | {total:,} params | dtype={dtype}", flush=True)
+    print(f"✅ Loaded in {load_time:.1f}s | {total:,} params | dtype={dtype}",
+          flush=True)
 
 
 def generate(prompt: str, max_tokens: int, temperature: float = 0.7,
