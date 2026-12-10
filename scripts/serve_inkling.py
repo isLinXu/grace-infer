@@ -22,6 +22,9 @@ Notes:
   - Loop/MTP/MoE all run via PyTorch reference kernels
   - flash-attn must be built for SM121 on GB10 with C++20 flag:
       FLASH_ATTN_CUDA_ARCHS=121 sed -i 's/-std=c++17/-std=c++20/g' setup.py
+
+注意：推荐改用 `grace-infer serve inkling-2-mini`（清单 + hook 方式）；
+      本脚本保留用于直接调试，行为不变。
 """
 import os
 import sys

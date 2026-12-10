@@ -9,6 +9,14 @@
 # ============================================================================
 set -euo pipefail
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ ! " $* " =~ " --model " && ! " $* " =~ " --config " \
+      && -d "${GRACE_INFER_MANIFESTS:-$REPO_ROOT}/models" ]]; then
+    export GRACE_INFER_MANIFESTS="${GRACE_INFER_MANIFESTS:-$REPO_ROOT}"
+    export PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+    exec python3 -m grace_infer.cli serve "$@"
+fi
+
 # ---- Defaults (Grace Blackwell GB10 single-node tuning) ----
 MODEL=""
 BACKEND="FLASHINFER"                  # FlashInfer is the default for Blackwell
