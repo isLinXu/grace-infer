@@ -74,7 +74,7 @@ models/
   qwen4-35b-a3b.yaml
   inkling-2-mini.yaml
 runtimes/
-  vllm-0.34.yaml
+  vllm-0-34.yaml
   vllm-nightly.yaml
   transformers.yaml
 pyproject.toml         # 打包 + console_scripts: grace-infer
@@ -234,8 +234,8 @@ notes: Qwen4MoeForConditionalGeneration 仅 nightly 映射到 qwen4_exp 实现
 ```
 
 ```yaml
-# runtimes/vllm-0.34.yaml
-name: vllm-0.34
+# runtimes/vllm-0-34.yaml
+name: vllm-0-34
 backend: vllm
 venv: /home/linxu/llm_infer
 version: 0.34.0
@@ -402,7 +402,7 @@ API key 来源优先级：`--api-key` > 环境变量 `GRACE_INFER_API_KEY`；两
 | 状态目录位置 | `~/.grace-infer` vs 仓库内 | 采用 `~/.grace-infer`，可用 `GRACE_INFER_HOME` 覆盖 |
 | 配置格式并存 | 已有 `scripts/config.example.yaml` 与新清单并存 | P1 不迁移旧格式，文档说明两者关系 |
 | 密钥安全 | 清单可能被提交到仓库 | 清单中禁止出现 key；key 只走 CLI 或 `GRACE_INFER_API_KEY` |
-| `attention_backend` flag | flag 名称随 vLLM 版本变化（0.34 与 nightly 可能不同） | 实现时按 runtime 校验；未验证前不纳入 golden 测试，必要时先只支持 vllm-0.34 |
+| `attention_backend` flag | flag 名称随 vLLM 版本变化（0.34 与 nightly 可能不同） | 实现时按 runtime 校验；未验证前不纳入 golden 测试，必要时先只支持 vllm-0-34 |
 | 头数整除校验依赖 `config.json` | 不同架构字段名可能不同（`num_key_value_heads` 可能缺失或改名） | 字段缺失时降级为 WARN，不阻断；报错提示实际读到的字段名 |
 | 指纹缓存失效 | 指纹未覆盖的环境变化（如其他进程占用显存）会导致误判 | 指纹包含可用显存与驱动版本；提供 `--no-cache`，且 `serve` 启动前始终重跑阻断项 |
 | 拓扑信息价值 | GB10 为统一内存单卡，NUMA/拓扑收益有限 | P1 仅记录为 INFO，不做绑定策略 |

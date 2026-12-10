@@ -2092,7 +2092,7 @@ git commit -m "feat(cli): list/show/serve/stop/status/doctor with exit codes"
 **Files:**
 - Create: `models/qwen4-35b-a3b.yaml`
 - Create: `models/inkling-2-mini.yaml`
-- Create: `runtimes/vllm-0.34.yaml`
+- Create: `runtimes/vllm-0-34.yaml`
 - Create: `runtimes/vllm-nightly.yaml`
 - Create: `runtimes/transformers.yaml`
 - Create: `docs/model-registry.md`
@@ -2114,7 +2114,7 @@ def test_shipped_manifests_load():
     models = load_models(ROOT)
     runtimes = load_runtimes(ROOT)
     assert {"qwen4-35b-a3b", "inkling-2-mini"} <= set(models)
-    assert {"vllm-0.34", "vllm-nightly", "transformers"} <= set(runtimes)
+    assert {"vllm-0-34", "vllm-nightly", "transformers"} <= set(runtimes)
 
 
 def test_qwen4_argv_matches_current_script():
@@ -2191,8 +2191,8 @@ notes: Qwen4MoeForConditionalGeneration 仅 nightly 映射到 qwen4_exp 实现
 ```
 
 ```yaml
-# runtimes/vllm-0.34.yaml
-name: vllm-0.34
+# runtimes/vllm-0-34.yaml
+name: vllm-0-34
 backend: vllm
 venv: /home/linxu/llm_infer
 version: 0.34.0
