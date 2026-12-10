@@ -1,0 +1,25 @@
+name: qwen4-35b-a3b
+path: /home/linxu/Models/Qwen4-35B-A3B-FP8
+runtime: vllm-nightly
+served_name: Qwen4-35B-A3B
+capabilities: [text, tools, reasoning]
+weight_dtype: fp8
+serve:
+  language_model_only: true
+  max_model_len: 131072
+  max_num_seqs: 32
+  max_num_batched_tokens: 4096
+  gpu_memory_utilization: 0.70
+  kv_cache_dtype: nvfp4
+  enable_prefix_caching: true
+  enable_auto_tool_choice: true
+  tool_call_parser: qwen4
+  reasoning_parser: qwen4
+requires:
+  driver_min: "580"
+  vllm_arch: Qwen4MoeForConditionalGeneration
+  min_mem_gb: 100
+  min_disk_gb: 5
+notes: |
+  视觉编码器需驱动 R595+，当前仅文本（language_model_only）。
+  MTP 投机解码在 GB10 上实测无收益，不启用。

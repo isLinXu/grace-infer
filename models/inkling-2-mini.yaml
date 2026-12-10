@@ -1,0 +1,7 @@
+name: inkling-2-mini
+path: /home/linxu/Models/Inkling-2-Mini
+runtime: transformers
+served_name: Inkling-2-Mini
+capabilities: [text]
+hook: inkling
+notes: transformers 原生服务（FastAPI + uvicorn），不走 vLLM；不支持 API key 鉴权。

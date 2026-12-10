@@ -26,7 +26,8 @@ env/
 *.pth
 *.ckpt
 .huggingface/
-models/
+models/*
+!models/*.yaml
 
 # Benchmark outputs
 /tmp/bench_*.json

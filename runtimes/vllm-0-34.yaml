@@ -1,0 +1,5 @@
+name: vllm-0-34
+backend: vllm
+venv: /home/linxu/llm_infer
+version: 0.34.0
+notes: 现有环境，含 FlashInfer 0.7.5 patch

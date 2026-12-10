@@ -1,0 +1,9 @@
+name: vllm-nightly
+backend: vllm
+venv: /home/linxu/llm_infer_qwen4
+version: 0.35.0rc1.dev597+g2ef14f90f
+env:
+  CPATH: /tmp/pydev/usr/include/python3.12:/tmp/pydev/usr/include
+  VLLM_ENGINE_READY_TIMEOUT_S: "1800"
+ready_timeout_s: 1800
+notes: Qwen4MoeForConditionalGeneration 仅 nightly 映射到 qwen4_exp 实现

@@ -1,0 +1,4 @@
+name: transformers
+backend: transformers
+venv: /home/linxu/llm_infer
+notes: Inkling 使用该环境的 python 运行 scripts/serve_inkling.py
