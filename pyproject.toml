@@ -1,0 +1,23 @@
+# pyproject.toml
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grace-infer"
+version = "0.1.0"
+description = "Model registry and CLI for Grace Blackwell inference"
+requires-python = ">=3.12"
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+grace-infer = "grace_infer.cli:main"
+
+[tool.setuptools]
+packages = ["grace_infer", "grace_infer.backends", "grace_infer.hooks"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

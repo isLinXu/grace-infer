@@ -47,3 +47,5 @@ Thumbs.db
 
 # Docker (don't commit images)
 docker-compose.override.yml
+
+.venv-dev/
