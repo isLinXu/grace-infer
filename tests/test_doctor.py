@@ -88,3 +88,32 @@ def test_no_cache_reruns(monkeypatch):
     first = calls["n"]
     doctor.run_checks(MODEL, RUNTIME, 8000, use_cache=False)
     assert calls["n"] > first
+
+
+def test_vllm_version_ignores_non_version_noise(monkeypatch):
+    monkeypatch.setattr(doctor, "_python_headers_ok", lambda env: True)
+    noisy = ("FlashInfer kernels are disabled: flashinfer-cubin is not installed\n"
+             "0.35.0rc1.dev597+g2ef14f90f")
+    _stub(monkeypatch, {"/opt/venv/bin/vllm": (0, noisy)})
+    runtime = parse_runtime(
+        {"name": "vllm-nightly", "backend": "vllm", "venv": "/opt/venv",
+         "version": "0.35.0rc1.dev597+g2ef14f90f"}, "runtimes/vllm-nightly.yaml")
+    results = doctor.run_checks(MODEL, runtime, 8000, use_cache=False)
+    item = next(r for r in results if r.name == "vllm-version")
+    assert item.level == "PASS", item.message
+
+
+def test_memory_fit_parses_localized_free_output(monkeypatch):
+    monkeypatch.setattr(doctor, "_python_headers_ok", lambda env: True)
+    localized = ("               total        used        free      shared  buff/cache   available\n"
+                 "内存：           121          12          86           0          24         109\n"
+                 "交换：            15           5          10")
+    _stub(monkeypatch, {"free": (0, localized)})
+    model = parse_model({
+        "name": "demo", "path": "/models/demo", "runtime": "vllm-nightly",
+        "requires": {"min_mem_gb": 100},
+    }, "models/demo.yaml")
+    results = doctor.run_checks(model, RUNTIME, 8000, use_cache=False)
+    item = next(r for r in results if r.name == "memory-fit")
+    assert item.level == "PASS", item.message
+    assert "109" in item.message

@@ -134,7 +134,11 @@ def run_checks(model: ModelSpec, runtime: RuntimeSpec, port: int,
 
     if runtime.version and runtime.backend == "vllm":
         code, text = _run([vllm_bin, "--version"])
-        found = text.splitlines()[-1].strip() if text else ""
+        import re
+
+        versions = [line.strip() for line in text.splitlines()
+                    if re.match(r"^\d+\.\d+", line.strip())]
+        found = versions[-1] if versions else ""
         if code == 0 and runtime.version in found:
             add("vllm-version", "PASS", f"版本匹配 {found}")
         else:
@@ -196,9 +200,15 @@ def run_checks(model: ModelSpec, runtime: RuntimeSpec, port: int,
     available = None
     if code == 0:
         for line in text.splitlines():
-            if line.startswith("Mem:"):
-                parts = line.split()
-                available = float(parts[6]) if len(parts) > 6 else None
+            parts = line.split()
+            # 兼容本地化输出（如中文“内存：”）：找到含 total/used/free 数值的那一行，
+            # available 为第 7 列；旧版 free 无 available 列时退回 free（第 4 列）。
+            if len(parts) >= 3 and all(p.isdigit() for p in parts[1:3]):
+                if len(parts) >= 7 and parts[6].isdigit():
+                    available = float(parts[6])
+                elif parts[3].isdigit():
+                    available = float(parts[3])
+                break
     min_mem = derived["min_mem_gb"]
     running = read_pid(model.name)
     if min_mem and available is not None:

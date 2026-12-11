@@ -23,6 +23,15 @@ def test_serve_qwen4_api_key_flag():
     assert "--api-key sk-test" in result.stdout
 
 
+def test_serve_qwen4_legacy_api_key_env():
+    env = dict(os.environ, GRACE_INFER_MANIFESTS=ROOT, API_KEY="sk-env")
+    result = subprocess.run(
+        ["bash", os.path.join(ROOT, "scripts", "serve_qwen4.sh"), "--dry-run"],
+        capture_output=True, text=True, env=env, timeout=120)
+    assert result.returncode == 0, result.stderr
+    assert "--api-key sk-env" in result.stdout
+
+
 def test_serve_model_delegates_without_model_flag():
     result = _run("serve_model.sh", "--dry-run")
     assert result.returncode == 2  # 委托给 CLI 后缺少模型名，属用法错误

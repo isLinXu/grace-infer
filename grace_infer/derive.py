@@ -74,8 +74,15 @@ def check_invariants(model: ModelSpec, runtime: RuntimeSpec,
             "未提供权重 config.json，无法校验注意力头整除",
             "确认权重目录含 config.json"))
     else:
+        # 多模态/嵌套架构（如 Qwen4）把注意力配置放在 text_config 等子对象里，
+        # 顶层字段缺失时深入一层查找，避免误报 WARN。
+        configs = [weight_config]
+        for key in ("text_config", "language_config", "llm_config"):
+            nested = weight_config.get(key)
+            if isinstance(nested, dict):
+                configs.append(nested)
         for key in ("num_attention_heads", "num_key_value_heads"):
-            value = weight_config.get(key)
+            value = next((cfg[key] for cfg in configs if cfg.get(key) is not None), None)
             if value is None:
                 out.append(Violation(
                     f"tp-{key}", WARN, f"config.json 缺少 {key}",

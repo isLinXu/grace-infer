@@ -22,7 +22,8 @@ VALUE_FLAGS = [
     ("reasoning_parser", "--reasoning-parser"),
 ]
 DEFAULTS = {"trust_remote_code": True, "tensor_parallel_size": 1}
-OVERRIDABLE = ("kv_cache_dtype", "gpu_memory_utilization", "max_model_len", "max_num_seqs")
+OVERRIDABLE = ("kv_cache_dtype", "gpu_memory_utilization", "max_model_len",
+               "max_num_seqs", "max_num_batched_tokens")
 
 
 def resolve_serve(model: ModelSpec, overrides: dict) -> dict:

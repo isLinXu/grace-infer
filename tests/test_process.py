@@ -64,8 +64,49 @@ def test_wait_ready_success_and_timeout():
         server.shutdown()
 
 
+def test_wait_ready_accepts_auth_challenge():
+    class AuthHandler(_Handler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = HTTPServer(("127.0.0.1", 0), AuthHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}/v1"
+    try:
+        assert process.wait_ready(base, "Qwen4-35B-A3B", 2) is True
+    finally:
+        server.shutdown()
+
+
 def test_stop_returns_false_when_absent():
     assert process.stop("demo") is False
+
+
+def test_stop_force_sends_sigkill(monkeypatch):
+    import signal
+
+    calls = []
+    monkeypatch.setattr(process, "read_pid", lambda name: 4242)
+    monkeypatch.setattr(process, "is_alive", lambda pid: True)
+    monkeypatch.setattr(process.os, "kill", lambda pid, sig: calls.append(sig))
+    monkeypatch.setattr(process, "clear_pid", lambda name: None)
+    assert process.stop("demo", force=True) is True
+    assert calls == [signal.SIGKILL]
+
+
+def test_stop_refuses_reused_pid(monkeypatch):
+    calls = []
+    monkeypatch.setattr(process, "read_pid", lambda name: 4242)
+    monkeypatch.setattr(process, "is_alive", lambda pid: True)
+    monkeypatch.setattr(process, "read_info",
+                        lambda name: {"model_path": "/models/demo"})
+    monkeypatch.setattr(process, "_cmdline", lambda pid: ["/usr/bin/python", "unrelated"])
+    monkeypatch.setattr(process.os, "kill", lambda pid, sig: calls.append(sig))
+    monkeypatch.setattr(process, "clear_pid", lambda name: None)
+    assert process.stop("demo") is False
+    assert calls == []
 
 
 def test_spawn_writes_log_and_pid(tmp_path):

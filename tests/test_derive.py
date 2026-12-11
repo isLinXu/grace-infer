@@ -71,6 +71,12 @@ def test_visible_gpu_count_mismatch():
     assert "tp-devices" in codes(v)
 
 
+def test_nested_text_config_heads_are_used():
+    cfg = {"text_config": {"num_attention_heads": 64, "num_key_value_heads": 8}}
+    v = check_invariants(model(), RUNTIME, visible_gpus=1, weight_config=cfg)
+    assert [x for x in v if x.code.startswith("tp-")] == []
+
+
 def test_vllm_arch_requires_vllm_backend():
     rt = parse_runtime({"name": "tf", "backend": "transformers", "venv": "/opt/venv"},
                        "runtimes/tf.yaml")

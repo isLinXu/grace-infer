@@ -63,3 +63,59 @@ def test_api_key_from_env(root, capsys, monkeypatch):
     monkeypatch.setenv("GRACE_INFER_API_KEY", "sk-env")
     cli.main(["serve", "demo", "--dry-run"])
     assert "--api-key sk-env" in capsys.readouterr().out
+
+
+def test_status_probes_saved_endpoint(root, capsys, monkeypatch):
+    calls = {}
+    monkeypatch.setenv("GRACE_INFER_API_KEY", "sk-env")
+
+    def fake_status(name, base_url=None, served_name=None, api_key=None):
+        calls.update(name=name, base_url=base_url, served_name=served_name, api_key=api_key)
+        return "running"
+
+    monkeypatch.setattr(cli.process, "status_of", fake_status)
+    cli.process.write_pid("demo", 4242)
+    cli.process.write_info("demo", port=8001, host="127.0.0.1", served_name="demo")
+    assert cli.main(["status", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)[0]
+    assert row["state"] == "running"
+    assert row["port"] == 8001
+    assert row["endpoint"] == "http://127.0.0.1:8001/v1"
+    assert calls == {"name": "demo", "base_url": "http://127.0.0.1:8001/v1",
+                     "served_name": "demo", "api_key": "sk-env"}
+
+
+def test_serve_foreground_waits_for_child(root, capsys, monkeypatch):
+    class FakeProc:
+        pid = 4242
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: FakeProc())
+    monkeypatch.setattr(cli.backends, "ready_check", lambda *a, **k: True)
+    assert cli.main(["serve", "demo", "--skip-doctor"]) == 0
+
+
+def test_list_rejects_cross_field_violation(root):
+    (root / "models" / "demo.yaml").write_text(yaml.safe_dump({
+        **MODEL, "capabilities": ["text", "image"],
+        "serve": {"language_model_only": True}}))
+    assert cli.main(["list"]) == 2
+
+
+def test_serve_duplicate_requires_explicit_port(root, monkeypatch):
+    process_pid = 4242
+    monkeypatch.setattr(cli.process, "read_pid", lambda name: process_pid)
+    monkeypatch.setattr(cli.process, "is_alive", lambda pid: True)
+    monkeypatch.setattr(cli.process, "belongs_to_model", lambda pid, name: True)
+    monkeypatch.setattr(cli.process, "spawn",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("不应启动")))
+    assert cli.main(["serve", "demo", "--skip-doctor"]) == 2
+
+
+def test_serve_detach_timeout_keeps_pid(root, capsys, monkeypatch):
+    monkeypatch.setattr(cli.process, "spawn", lambda *a, **k: 4242)
+    monkeypatch.setattr(cli.backends, "ready_check", lambda *a, **k: False)
+    assert cli.main(["serve", "demo", "--detach", "--skip-doctor"]) == 4
+    assert cli.process.read_pid("demo") == 4242
