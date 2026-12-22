@@ -175,8 +175,9 @@ def run_checks(model: ModelSpec, runtime: RuntimeSpec, port: int,
         else:
             add("python-headers", "FAIL", "CPATH 中未找到 Python.h，Triton 无法编译",
                 "cd /tmp && apt-get download libpython3.12-dev python3.12-dev && "
-                "dpkg -x libpython3.12-dev_*.deb /tmp/pydev && "
-                "dpkg -x python3.12-dev_*.deb /tmp/pydev")
+                "mkdir -p ~/.grace-infer/pydev && "
+                "dpkg -x libpython3.12-dev_*.deb ~/.grace-infer/pydev && "
+                "dpkg -x python3.12-dev_*.deb ~/.grace-infer/pydev")
 
     if model.requires.get("flashinfer_patch"):
         code, text = _run(["python3", "scripts/apply_patch.py", "--check"])
