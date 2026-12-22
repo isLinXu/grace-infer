@@ -19,7 +19,7 @@ def test_qwen4_argv_matches_current_script():
     runtime = resolve_runtime(model, ROOT)
     argv = build_argv(model, runtime, {})
     joined = " ".join(argv)
-    for expected in ("--language-model-only", "--max-model-len 131072",
+    for expected in ("--language-model-only", "--max-model-len 1048576",
                      "--max-num-seqs 32", "--max-num-batched-tokens 4096",
                      "--gpu-memory-utilization 0.7", "--kv-cache-dtype nvfp4",
                      "--enable-prefix-caching", "--tool-call-parser qwen4",

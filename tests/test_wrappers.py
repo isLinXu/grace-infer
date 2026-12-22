@@ -14,7 +14,7 @@ def test_serve_qwen4_dry_run_delegates():
     result = _run("serve_qwen4.sh", "--dry-run")
     assert result.returncode == 0, result.stderr
     assert "--kv-cache-dtype nvfp4" in result.stdout
-    assert "--max-model-len 131072" in result.stdout
+    assert "--max-model-len 1048576" in result.stdout
 
 
 def test_serve_qwen4_api_key_flag():

@@ -6,7 +6,7 @@ capabilities: [text, tools, reasoning]
 weight_dtype: fp8
 serve:
   language_model_only: true
-  max_model_len: 131072
+  max_model_len: 1048576
   max_num_seqs: 32
   max_num_batched_tokens: 4096
   gpu_memory_utilization: 0.70
